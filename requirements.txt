@@ -1,0 +1,19 @@
+# --- Giao diện ---
+streamlit>=1.40
+plotly>=5.20
+# --- Bản cải tiến ---
+python-dotenv>=1.0
+langchain-google-genai>=2.0
+yfinance>=0.2.50
+ddgs>=9.0
+requests>=2.31
+beautifulsoup4>=4.12
+PyMuPDF>=1.24
+# --- Chạy bản GỐC để so sánh + RAG semantic (FAISS) ---
+langchain>=0.3
+langchain-community>=0.3
+langchain-huggingface>=0.1
+faiss-cpu>=1.8
+sentence-transformers>=3.0
+# --- Kiểm thử ---
+pytest>=8.0
