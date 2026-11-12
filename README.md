@@ -1,6 +1,6 @@
 # AI Financial Moat Analysis — Team 4
 
-Ứng dụng duy nhất kế thừa luồng phân tích của [eriktaylor/ai-agent-moat](https://github.com/eriktaylor/ai-agent-moat), sau đó bổ sung bốn module có thể demo riêng: Data, RAG, Persona và Integration.
+Ứng dụng kế thừa luồng phân tích của [eriktaylor/ai-agent-moat](https://github.com/eriktaylor/ai-agent-moat), sau đó bổ sung bốn module có thể demo riêng: Data, RAG, Persona và Integration.
 
 ## 1. Bốn module và cách demo
 
@@ -13,7 +13,8 @@
 
 Tab **Four-Module Demo Workspace** cho phép chạy từng module riêng. Khi chạy pipeline đầy đủ, hệ thống thực thi upstream `ResearchAgent` trước và giữ nguyên bốn đầu ra gốc (Market, Value, Devil's Advocate, Final Summary); sau đó mới chạy các phần mở rộng. Hai nhóm kết quả được hiển thị tách biệt để không thay thế hoặc ghi đè báo cáo gốc.
 
-Pipeline upstream dùng nguyên các phương thức và prompt trong `research_agent.py`; nội dung phản hồi được giữ nguyên trong kết quả upstream. Không thể bảo đảm câu chữ giống từng lần chạy vì kết quả phụ thuộc model Gemini, tìm kiếm web, dữ liệu thị trường và thời điểm chạy. Model mặc định hiện tại là `gemini-3.1-flash-lite` để phù hợp cấu hình API đã dùng; có thể chọn model khác trong sidebar.
+Pipeline upstream dùng nguyên các phương thức và prompt trong `research_agent.py`; nội dung phản hồi được giữ nguyên trong kết quả upstream. 
+Model mặc định hiện tại là `gemini-3.1-flash-lite` để phù hợp cấu hình API đã dùng; có thể chọn model khác trong sidebar.
 
 Để giảm thời gian tạo ba báo cáo upstream, FAISS được dựng một lần và tái sử dụng giữa các persona khi bộ tài liệu không đổi; khi nguồn thay đổi, chỉ mục được dựng lại. Điều này không bỏ lượt gọi Gemini nào và không thay đổi prompt hay nội dung được truy xuất.
 
