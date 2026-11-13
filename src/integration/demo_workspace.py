@@ -16,6 +16,7 @@ from src.integration.original_runner import run_original_analysis
 from src.integration.quant_engine import fetch_market_data, format_for_llm
 from src.analysis.persona_prompts import MOAT_DIMENSIONS
 from src.rag.rag_engine import DynamicRAG
+from src.rag.evidence import cite_links, evidence_details_html, evidence_for
 
 
 def _resolve_company(ticker: str) -> tuple[str, dict, list]:
@@ -129,7 +130,8 @@ def _render_personas(ticker: str, api_key: str, model: str) -> None:
             reports, debate = run_personas(llm, contexts, financial_text, mode=settings.debate_mode)
             retrieved = {k: v[0] for k, v in contexts_data.items()}
             audit = audit_evidence(reports, retrieved)
-            st.session_state.demo_persona_result = {"ticker": ticker, "reports": reports, "debate": debate, "audit": audit}
+            st.session_state.demo_persona_result = {"ticker": ticker, "reports": reports, "debate": debate, "audit": audit,
+                                                    "documents": collection.documents, "retrieved": retrieved}
     data = st.session_state.get("demo_persona_result")
     if not data or data.get("ticker") != ticker:
         st.info("Run the personas to generate the Market Investor, Value Investor and Devil's Advocate views.")
@@ -143,8 +145,15 @@ def _render_personas(ticker: str, api_key: str, model: str) -> None:
             st.markdown(f"**{title}**")
             st.write(rep.thesis or rep.raw_text or "No analysis returned.")
             st.caption(f"Confidence: {rep.confidence} · Claims: {len(rep.claims)}")
+            docs, chunks = data.get("documents"), data.get("retrieved", {}).get(key, [])
             for claim in rep.claims:
-                st.markdown(f"- **{claim.type} · {claim.id}** {claim.text} " + (f"[Evidence {claim.evidence_ids}]" if claim.evidence_ids else ""))
+                if docs is None:
+                    st.markdown(f"- **{claim.type} · {claim.id}** {claim.text} " + (f"[Evidence {claim.evidence_ids}]" if claim.evidence_ids else ""))
+                    continue
+                # NGUOI 2: moi nhan dinh co link toi nguon va doan van AI da doc
+                ui.html(f"<div style='margin:6px 0'><b>{ui.esc(claim.type)} · {ui.esc(claim.id)}</b> "
+                        f"{cite_links(claim.evidence_ids, docs, chunks)}<br>{ui.esc(claim.text)}"
+                        f"{evidence_details_html(evidence_for(claim.evidence_ids, chunks, docs, claim.quote), claim.quote)}</div>")
             if rep.risks:
                 st.markdown("**Key risks**")
                 for risk in rep.risks:

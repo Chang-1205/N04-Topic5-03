@@ -5,8 +5,9 @@ import streamlit as st
 
 from core import ui_kit as ui
 from core.models import PERSONA_TITLES, PersonaReport, PipelineResult
-from core.utils import pct
+from core.utils import parse_cites, pct
 from src.analysis.persona_prompts import MOAT_DIMENSIONS, RISK_DIMENSIONS
+from src.rag.evidence import cite_links, evidence_details_html, evidence_for, link_inline_cites
 
 _TYPE_TONE = {"FACT": "green", "INFERENCE": "blue", "ASSUMPTION": "amber"}
 _ACCENT = {"market": "teal", "value": "blue", "devil": "rose"}
@@ -14,16 +15,22 @@ _DIM_LABEL = {"valuation": "Valuation", "competition": "Competition", "execution
               "regulation": "Regulation", "concentration": "Concentration"}
 
 
-def _claim_html(claim) -> str:
+def _claim_html(claim, documents=None, chunks=None) -> str:
     mark = {True: ("✔ quote matched source", "green"), False: ("✖ unverified", "rose"), None: ("", "slate")}[claim.supported]
     badges = ui.badge(claim.type, _TYPE_TONE.get(claim.type, "slate"))
     if mark[0]:
         badges += ui.badge(mark[0], mark[1])
-    return (f"<div class='claim'><div>{badges} {ui.cite_chips(claim.evidence_ids)}</div>"
-            f"<div class='claim-text'>{ui.esc(claim.text)}</div></div>")
+    if documents is None:  # giu tuong thich voi cach goi cu
+        return (f"<div class='claim'><div>{badges} {ui.cite_chips(claim.evidence_ids)}</div>"
+                f"<div class='claim-text'>{ui.esc(claim.text)}</div></div>")
+    chunks = chunks or []
+    # NGUOI 2: [n] bam duoc toi bai goc + doan van RAG da dua cho AI doc
+    evidence = evidence_details_html(evidence_for(claim.evidence_ids, chunks, documents, claim.quote), claim.quote)
+    return (f"<div class='claim'><div>{badges} {cite_links(claim.evidence_ids, documents, chunks)}</div>"
+            f"<div class='claim-text'>{ui.esc(claim.text)}</div>{evidence}</div>")
 
 
-def _persona_card(rep: PersonaReport) -> None:
+def _persona_card(rep: PersonaReport, documents=None, chunks=None) -> None:
     ui.html(f"<div class='persona-head {_ACCENT[rep.key]}'><span>{ui.esc(PERSONA_TITLES[rep.key])}</span>"
             f"{ui.badge('tin cậy: ' + rep.confidence, 'slate')}</div>")
     if not rep.parsed_ok and rep.error:
@@ -41,11 +48,19 @@ def _persona_card(rep: PersonaReport) -> None:
                 for it in (items if isinstance(items, list) else [items]):
                     st.markdown(f"- {it}")
     if rep.claims:
-        ui.html("".join(_claim_html(c) for c in rep.claims))
+        ui.html("".join(_claim_html(c, documents, chunks) for c in rep.claims))
     if rep.risks:
         st.markdown("**Risks**")
-        for r in rep.risks:
-            st.markdown(f"- {r}")
+        if documents is None:
+            for r in rep.risks:
+                st.markdown(f"- {r}")
+        else:
+            items = []
+            for r in rep.risks:
+                ids = parse_cites(r)
+                ev = evidence_details_html(evidence_for(ids, chunks or [], documents)) if ids else ""
+                items.append(f"<li style='margin:4px 0'>{link_inline_cites(r, documents, chunks or [])}{ev}</li>")
+            ui.html(f"<ul style='padding-left:18px;margin:0'>{''.join(items)}</ul>")
 
 
 def render_personas(result: PipelineResult) -> None:
@@ -53,7 +68,7 @@ def render_personas(result: PipelineResult) -> None:
     cols = st.columns(3)
     for col, key in zip(cols, PERSONA_TITLES):
         with col, st.container(border=True):
-            _persona_card(result.personas[key])
+            _persona_card(result.personas[key], result.documents, result.retrieved.get(key, []))
     moat_scores = result.personas["value"].extras.get("moat_scores", {})
     if moat_scores:
         ui.radar(
@@ -77,10 +92,13 @@ def render_debate(result: PipelineResult) -> None:
     for d in result.debate:
         sev = {"high": "rose", "medium": "amber", "low": "slate"}.get(d.severity, "slate")
         who = PERSONA_TITLES.get(d.target_persona, "Unlinked")
+        devil_chunks = result.retrieved.get("devil", [])
+        ev = evidence_details_html(evidence_for(d.evidence_ids, devil_chunks, result.documents))
         ui.html(f"<div class='debate'><div class='debate-bull'><small>{ui.esc(who)} · {ui.esc(d.target_claim_id)}</small>"
                 f"<p>{ui.esc(d.target_claim_text)}</p></div><div class='debate-vs'>⚔</div>"
-                f"<div class='debate-bear'><small>Counterargument {ui.badge(d.severity, sev)} {ui.cite_chips(d.evidence_ids)}</small>"
-                f"<p>{ui.esc(d.counter_argument)}</p></div></div>")
+                f"<div class='debate-bear'><small>Counterargument {ui.badge(d.severity, sev)} "
+                f"{cite_links(d.evidence_ids, result.documents, devil_chunks)}</small>"
+                f"<p>{ui.esc(d.counter_argument)}</p>{ev}</div></div>")
 
 
 def render_evidence(result: PipelineResult) -> None:

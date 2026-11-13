@@ -1,5 +1,13 @@
 # Improvement Changelog
 
+## Claim-level evidence links (Module 2 — RAG)
+
+- Added `src/rag/evidence.py`: every claim, risk and counterargument now links each `[n]` to its original article (title, domain, date, URL tooltip) and shows an expandable "Evidence the AI read" block with the exact retrieved passage, with the claim's quote highlighted.
+- Flags citations whose source was not among the passages retrieved for that persona, unknown citation numbers, and quotes not found in the retrieved passage.
+- Wired into `src/analysis/panel.py` (personas, risks, cross-examination) and the persona view of `src/integration/demo_workspace.py`. Old call signatures still work; no public contract in `TEAM_OWNERSHIP.md` changed, and RAG retrieval, prompts and ratings are unchanged.
+- Only `http(s)` URLs become links; all dynamic text is escaped.
+- Added offline tests in `tests/test_evidence.py`.
+
 ## English-language and report consistency update
 
 - Standardized first-party interface copy, progress labels, validation messages, logs and generated research text on English; retained Vietnamese build guidance in the README and transliterated Vietnamese code notes to ASCII.
