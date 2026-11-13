@@ -15,14 +15,98 @@ from src.data import panel as data_panel
 from src.integration import panel as main_panel
 from src.integration.benchmark import compare
 from src.integration.exporter import to_json, to_markdown
-from src.integration.orchestrator import run_improved_analysis
+from src.integration.orchestrator import PipelineEvent, run_improved_analysis
+from src.integration.quant_engine import SCORE_LABELS
 from src.integration.original_runner import run_original_analysis
 from src.rag import panel as rag_panel
 from src.integration.demo_workspace import render_demo_workspace
 
 PRESETS = {"NVIDIA · NVDA": ("NVIDIA Corporation", "NVDA"), "Apple · AAPL": ("Apple Inc", "AAPL"),
            "Microsoft · MSFT": ("Microsoft Corporation", "MSFT"), "Tesla · TSLA": ("Tesla Inc", "TSLA"),
-           "Alphabet · GOOGL": ("Alphabet Inc", "GOOGL")}
+           "Alphabet · GOOGL": ("Alphabet Inc", "GOOGL"),"Nebius . NBIS": ("Nebius Group N.V.", "NBIS")}
+
+# CSS bo sung de giao dien dep va chuyen nghiep hon (chi la hien thi, khong anh huong logic).
+EXTRA_CSS = """
+<style>
+/* ---------- Bo cuc chung ---------- */
+.block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1280px; }
+#MainMenu, footer { visibility: hidden; }
+h1, h2, h3 { letter-spacing: -0.01em; font-weight: 650; }
+hr { margin: 1.1rem 0; opacity: .35; }
+
+/* ---------- Sidebar ---------- */
+section[data-testid="stSidebar"] { border-right: 1px solid rgba(128,128,128,.22); }
+section[data-testid="stSidebar"] .block-container,
+section[data-testid="stSidebar"] > div:first-child { padding-top: 1.4rem; }
+section[data-testid="stSidebar"] h2 { font-size: 1.25rem; letter-spacing: .08em; margin-bottom: .1rem; }
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] { letter-spacing: .06em; }
+div[data-baseweb="input"], div[data-baseweb="select"] > div { border-radius: 8px !important; }
+div[data-baseweb="input"]:focus-within, div[data-baseweb="select"]:focus-within > div {
+    box-shadow: 0 0 0 2px rgba(45,212,191,.35) !important; }
+
+/* ---------- Nut bam ---------- */
+.stButton > button, .stDownloadButton > button {
+    border-radius: 9px; font-weight: 600; letter-spacing: .02em;
+    border: 1px solid rgba(128,128,128,.35);
+    transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
+.stButton > button:hover, .stDownloadButton > button:hover {
+    transform: translateY(-1px); border-color: var(--teal, #2dd4bf);
+    box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.stButton > button:active, .stDownloadButton > button:active { transform: translateY(0); }
+.stButton > button[kind="primary"] {
+    border: none; letter-spacing: .06em;
+    box-shadow: 0 4px 16px rgba(45,212,191,.25); }
+
+/* ---------- Tabs ---------- */
+div[data-baseweb="tab-list"] { gap: 6px; border-bottom: 1px solid rgba(128,128,128,.25); }
+button[data-baseweb="tab"] { padding: 10px 18px; border-radius: 8px 8px 0 0; font-weight: 600;
+    transition: background .15s ease; }
+button[data-baseweb="tab"]:hover { background: rgba(128,128,128,.10); }
+div[data-baseweb="tab-highlight"] { height: 3px; border-radius: 3px; background: var(--teal, #2dd4bf); }
+
+/* ---------- Metric / the thong ke ---------- */
+div[data-testid="stMetric"] {
+    background: rgba(128,128,128,.07); border: 1px solid rgba(128,128,128,.22);
+    border-radius: 12px; padding: 14px 18px; }
+div[data-testid="stMetricLabel"] { opacity: .75; font-size: .82rem; letter-spacing: .05em;
+    text-transform: uppercase; }
+div[data-testid="stMetricValue"] { font-weight: 700; }
+
+/* ---------- Container co vien (lich su, panel) ---------- */
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    border-radius: 12px; border-color: rgba(128,128,128,.25);
+    transition: border-color .15s ease, box-shadow .15s ease; }
+div[data-testid="stVerticalBlockBorderWrapper"]:hover {
+    border-color: rgba(45,212,191,.55); box-shadow: 0 2px 14px rgba(0,0,0,.14); }
+
+/* ---------- Thong bao, progress, log ---------- */
+div[data-testid="stAlert"] { border-radius: 10px; border-width: 1px; }
+div[data-testid="stProgress"] > div > div { border-radius: 999px; }
+div[data-testid="stProgress"] > div > div > div { border-radius: 999px; }
+div[data-testid="stStatusWidget"], details[data-testid="stExpander"], div[data-testid="stExpander"] {
+    border-radius: 12px; }
+pre, div[data-testid="stCode"] { border-radius: 10px; font-size: .82rem; }
+div[data-testid="stDataFrame"] { border: 1px solid rgba(128,128,128,.22); border-radius: 10px;
+    overflow: hidden; }
+
+/* ---------- Trang chu: the kien truc & thanh core ---------- */
+.core-bar { border-radius: 10px; letter-spacing: .05em; }
+.arch .card { border-radius: 14px; transition: transform .18s ease, box-shadow .18s ease; }
+.arch .card:hover { transform: translateY(-4px); box-shadow: 0 10px 28px rgba(0,0,0,.22); }
+.arch .card h4 { letter-spacing: .08em; }
+.arch .card .who { letter-spacing: .12em; text-transform: uppercase; font-size: .72rem; opacity: .8; }
+.arch .card code { border-radius: 6px; }
+.kicker { letter-spacing: .18em; font-size: .75rem; opacity: .85; }
+
+/* ---------- Footer / caption ---------- */
+div[data-testid="stCaptionContainer"] { opacity: .8; }
+
+/* ---------- Thanh cuon ---------- */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgba(128,128,128,.4); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(128,128,128,.65); }
+</style>
+"""
 
 
 # ------------------------------------------------------------------ trang thai & sidebar
@@ -74,6 +158,54 @@ def _sidebar() -> dict:
 
 
 # ------------------------------------------------------------------ chay pipeline
+# ------------------------------------------------------------------ log real-time
+class _LiveView:
+    """Hien log + ket qua tung phan NGAY khi pipeline phat su kien (chay tren luong chinh)."""
+    MAX_LINES = 22
+
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+        self.log_box = st.empty()
+        self.partial = st.container()
+
+    def log(self, text: str) -> None:
+        self.lines.append(text)
+        self.log_box.code("\n".join(self.lines[-self.MAX_LINES:]), language=None)
+
+    def __call__(self, ev: PipelineEvent) -> None:
+        if ev.kind in ("step", "stage_start", "stage_done", "warning", "done"):
+            self.log(ev.line())
+        if ev.kind != "stage_done" or not isinstance(ev.data, dict):
+            return
+        d, box = ev.data, self.partial
+        if ev.stage == "data_and_quant":
+            q, research = d["quant"], d["research"]
+            with box:
+                st.markdown("**Quant & data - ready**")
+                c1, c2, c3 = st.columns(3)
+                c1.metric("Quant score", "n/a" if q.overall_score is None else f"{q.overall_score:.0f}/100")
+                c2.metric("Documents", len(research.documents))
+                c3.metric("Duplicate rate", f"{research.metrics.duplicate_rate:.0%}")
+                for key, label in SCORE_LABELS.items():
+                    value = q.scorecard.get(key)
+                    st.progress(0.0 if value is None else value / 100,
+                                text=f"{label}: " + ("n/a" if value is None else f"{value:.0f}/100"))
+        elif ev.stage == "personas":
+            with box:
+                st.markdown("**Personas - ready**")
+                for key, report in d["personas"].items():
+                    st.markdown(f"- **{report.title}**: {report.thesis or '(no thesis)'}")
+        elif ev.stage == "evidence_audit":
+            a = d["evidence"]
+            with box:
+                st.markdown("**Evidence audit - ready**  \n" +
+                            f"ECR {'n/a' if a.ecr is None else format(a.ecr, '.0%')} - RCC {a.rcc:.0%} - "
+                            f"citation validity {a.citation_validity:.0%}")
+        elif ev.stage == "lead":
+            with box:
+                st.success(f"Consensus rating: {d['lead'].consensus_rating}")
+
+
 def _run(cfg: dict) -> None:
     if not cfg["api_key"]:
         st.error("Enter your Gemini API key in the sidebar.")
@@ -112,8 +244,14 @@ def _run(cfg: dict) -> None:
             entry["original"] = orig
             if orig.error:
                 status.write(f"Upstream analysis reported an error: {orig.error}")
+            status.write("**Improved pipeline - live log**")
+            live = _LiveView()
+
+            def bar_only(_stage: str, label: str, frac: float) -> None:
+                bar.progress(min(1.0, 0.42 + 0.58 * frac), text=label)
+
             imp = run_improved_analysis(
-                company, cfg["ticker"], cfg["api_key"], cfg["model"], progress=make_cb(0.42, 1.0))
+                company, cfg["ticker"], cfg["api_key"], cfg["model"], progress=bar_only, on_event=live)
             st.session_state.improved = imp
             entry["improved"] = imp
             entry["status"] = "partial" if orig.error else "complete"
@@ -170,6 +308,10 @@ def _tab_improved(imp, orig) -> None:
         analysis_panel.render_debate(imp)
         analysis_panel.render_evidence(imp)
     with sub[3]:
+        quant = getattr(imp, "quant", None)
+        fetched_at = (getattr(quant, "raw", None) or {}).get("fetched_at")
+        if fetched_at:
+            st.caption(f"🕒 Dữ liệu thị trường lấy lúc: {fetched_at}")
         main_panel.render_quant(imp)
 
 
@@ -237,6 +379,7 @@ def _history() -> None:
 def main() -> None:
     st.set_page_config(page_title="MOAT | Intelligence Terminal", page_icon="◈", layout="wide")
     ui.inject_theme()
+    st.markdown(EXTRA_CSS, unsafe_allow_html=True)
     _init_state()
     cfg = _sidebar()
     if cfg["run"]:

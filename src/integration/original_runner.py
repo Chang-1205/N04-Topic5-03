@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib
 import sys
 import time
+from src.integration.company_resolver import resolve_company
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
@@ -74,8 +75,13 @@ def _sources(section: dict) -> list[dict[str, str]]:
 def run_original_analysis(company: str, ticker: str, api_key: str, model: str, *,
                           progress: Callable[[str, str, float], None] | None = None,
                           agent_factory: Callable[[str, str], object] | None = None) -> OriginalResult:
+    ticker = (ticker or "").strip().upper()
+    company = (company or "").strip()
+    if not company or company.upper() == ticker:
+        company = resolve_company(ticker) or company or ticker
+
     notify = progress or (lambda *_: None)
-    result = OriginalResult(company=company, ticker=ticker.upper(), model=model)
+    result = OriginalResult(company=company, ticker=ticker, model=model)
     started = time.perf_counter()
     try:
         notify("orig_init", "Initializing the original agent (the first embedding download may take longer)", 0.05)
