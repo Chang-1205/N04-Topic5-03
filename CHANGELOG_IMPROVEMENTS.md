@@ -1,5 +1,13 @@
 # Improvement Changelog
 
+## Source links and retrieved-passage evidence (Module 2 — RAG)
+
+- Added `src/rag/evidence.py`: turns citation IDs `[n]` into clickable source links (title, domain, date tooltip) and an expandable "Evidence the AI read" block showing the exact passage retrieved for that persona, with an optional quote highlighted.
+- `src/rag/panel.py` (RAG retrieval section): for each persona, lists the `[n]` it cited as links plus the retrieved passages behind them; flags citations outside the retrieved passages and unknown citation numbers.
+- Changes are limited to the RAG module (`src/rag/`); other modules' files, public contracts, retrieval, prompts and ratings are unchanged. Only `http(s)` URLs are linked; all dynamic text is escaped.
+- Added offline tests in `tests/test_evidence.py`.
+- Default retrieval mode is now **hybrid** (`USE_LOCAL_EMBEDDINGS=true` in `config/settings.py` and `.env.example`): on 4 tickers × 6 investor questions it beat BM25-only on both precision@5 (36% → 40%) and recall@5 (34% → 46%). Set `USE_LOCAL_EMBEDDINGS=false` for the lightweight BM25-only mode; if the embedding model cannot load, retrieval still falls back to BM25.
+
 ## English-language and report consistency update
 
 - Standardized first-party interface copy, progress labels, validation messages, logs and generated research text on English; retained Vietnamese build guidance in the README and transliterated Vietnamese code notes to ASCII.

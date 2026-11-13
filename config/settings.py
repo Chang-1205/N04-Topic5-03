@@ -61,7 +61,7 @@ class Settings:
     chunk_overlap_words: int = 40
     retrieval_top_k: int = 6
     max_chunks_per_doc: int = 2
-    use_local_embeddings: bool = False
+    use_local_embeddings: bool = True
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
 
     # ---- Nguoi 3: ANALYSIS ------------------------------------------------
