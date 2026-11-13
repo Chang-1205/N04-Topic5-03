@@ -188,11 +188,14 @@ def _render_full_pipeline(ticker: str, api_key: str, model: str) -> None:
             return
         with st.spinner(f"Running the complete pipeline for {ticker}..."):
             try:
-                company = (st.session_state.get("demo_company", ticker)
-                           if st.session_state.get("demo_ticker") == ticker else ticker)
+                company, raw, history, collection = _ensure_research(ticker)   # cùng tên công ty, cùng dữ liệu với M1
                 original = run_original_analysis(company, ticker, api_key, model)
                 st.session_state.demo_upstream_result = original
-                result = run_improved_analysis(company, ticker, api_key, model)
+                result = run_improved_analysis(
+                    company, ticker, api_key, model,
+                    collector=lambda c, t: collection,          # dùng lại tài liệu của M1
+                    quant_fetcher=lambda t: (raw, history),     # dùng lại dữ liệu thị trường của M1
+                )
                 st.session_state.demo_full_result = result
             except Exception as exc:
                 st.error(f"Pipeline failed: {type(exc).__name__}: {exc}")
