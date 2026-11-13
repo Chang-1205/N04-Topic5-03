@@ -102,7 +102,7 @@ Bộ test chạy offline, giả lập LLM, search và Yahoo Finance. Test không
 
 ## 8. Các lưu ý kỹ thuật
 
-- `requirements.txt` cài các gói dùng chung, LangChain/FAISS cho upstream `ResearchAgent`, và tùy chọn sentence-transformers để bật vector/hybrid retrieval. Cấu hình nhẹ mặc định dùng BM25 trong phần mở rộng; đặt `USE_LOCAL_EMBEDDINGS=true` để kích hoạt FAISS/RRF. Lần đầu chạy có thể tải embedding model. Nếu khởi tạo vector model thất bại, phần RAG mở rộng sẽ fallback về BM25; báo cáo upstream vẫn cần các dependency đầy đủ.
+- `requirements.txt` cài các gói dùng chung, LangChain/FAISS cho upstream `ResearchAgent`, và tùy chọn sentence-transformers để bật vector/hybrid retrieval. Phần RAG mở rộng mặc định chạy **hybrid** (BM25 + FAISS, gộp bằng RRF) vì cho độ sạch và độ phủ tốt hơn chỉ BM25; đặt `USE_LOCAL_EMBEDDINGS=false` để dùng cấu hình nhẹ chỉ BM25. Lần đầu chạy có thể tải embedding model. Nếu khởi tạo vector model thất bại, phần RAG mở rộng sẽ fallback về BM25; báo cáo upstream vẫn cần các dependency đầy đủ.
 - Lệnh chạy đầy đủ luôn gọi pipeline upstream và phần phân tích mở rộng; do đó cần `requirements.txt`, không có chế độ cài nhẹ cho launcher một ứng dụng.
 - `Duplicate Rate` được tính trên số tài liệu liên quan trước khi khử trùng lặp: `(exact duplicates + near duplicates) / relevant documents`.
 - `Similarity Score` là điểm xếp hạng được chuẩn hóa tương đối trong một truy vấn, không phải xác suất đúng hay cosine similarity tuyệt đối. Khi dùng BM25, đây là điểm BM25 chuẩn hóa; Hybrid dùng Reciprocal Rank Fusion. Mỗi context header giữ ticker, tiêu đề, tầng tìm kiếm, ngày đăng và URL để không mất metadata khi truy xuất.

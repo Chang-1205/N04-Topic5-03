@@ -10,7 +10,8 @@ QUOTE = "Regulators opened an antitrust investigation into NVIDIA market dominan
 
 def _setup():
     docs = fake_collection().documents
-    chunks = DynamicRAG(docs).retrieve("antitrust investigation regulators", top_k=2)
+    # co dinh che do BM25 de test khong phu thuoc cau hinh USE_LOCAL_EMBEDDINGS
+    chunks = DynamicRAG(docs, use_local_embeddings=False).retrieve("antitrust investigation regulators", top_k=2)
     return docs, chunks
 
 
