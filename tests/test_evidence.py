@@ -62,3 +62,10 @@ def test_unsafe_url_is_not_linked():
     chunk = Chunk(chunk_id="x", cite_no=1, doc_id=docs[0].doc_id, text="text")
     assert "href" not in cite_links([1], docs, [chunk])
     assert evidence_for([1], [chunk], docs)[0].url == ""
+
+
+def test_rag_panel_cited_ids_order_and_dedup():
+    from core.models import CitationAudit
+    from src.rag.panel import _cited_ids
+    assert _cited_ids(CitationAudit(cited_ids=[2, 1], invalid_ids=[9, 2])) == [2, 1, 9]
+    assert _cited_ids(None) == []

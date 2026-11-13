@@ -1,11 +1,10 @@
 # Improvement Changelog
 
-## Claim-level evidence links (Module 2 — RAG)
+## Source links and retrieved-passage evidence (Module 2 — RAG)
 
-- Added `src/rag/evidence.py`: every claim, risk and counterargument now links each `[n]` to its original article (title, domain, date, URL tooltip) and shows an expandable "Evidence the AI read" block with the exact retrieved passage, with the claim's quote highlighted.
-- Flags citations whose source was not among the passages retrieved for that persona, unknown citation numbers, and quotes not found in the retrieved passage.
-- Wired into `src/analysis/panel.py` (personas, risks, cross-examination) and the persona view of `src/integration/demo_workspace.py`. Old call signatures still work; no public contract in `TEAM_OWNERSHIP.md` changed, and RAG retrieval, prompts and ratings are unchanged.
-- Only `http(s)` URLs become links; all dynamic text is escaped.
+- Added `src/rag/evidence.py`: turns citation IDs `[n]` into clickable source links (title, domain, date tooltip) and an expandable "Evidence the AI read" block showing the exact passage retrieved for that persona, with an optional quote highlighted.
+- `src/rag/panel.py` (RAG retrieval section): for each persona, lists the `[n]` it cited as links plus the retrieved passages behind them; flags citations outside the retrieved passages and unknown citation numbers.
+- Changes are limited to the RAG module (`src/rag/`); other modules' files, public contracts, retrieval, prompts and ratings are unchanged. Only `http(s)` URLs are linked; all dynamic text is escaped.
 - Added offline tests in `tests/test_evidence.py`.
 
 ## English-language and report consistency update
