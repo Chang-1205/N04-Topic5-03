@@ -196,6 +196,8 @@ def _render_full_pipeline(ticker: str, api_key: str, model: str) -> None:
                 st.session_state.demo_full_result = result
             except Exception as exc:
                 st.error(f"Pipeline failed: {type(exc).__name__}: {exc}")
+
+                
     result = st.session_state.get("demo_full_result")
     original = st.session_state.get("demo_upstream_result")
     if original is not None and original.ticker == ticker:
@@ -215,11 +217,12 @@ def _render_full_pipeline(ticker: str, api_key: str, model: str) -> None:
     metric_keys = [("Current price", "current_price"), ("Market capitalization", "market_cap"),
                    ("Trailing P/E", "trailing_pe"), ("Revenue growth", "revenue_growth"),
                    ("Return (1Y)", "return_1y"), ("Volatility (1Y)", "volatility"),
-                   ("Maximum drawdown", "max_drawdown"), ("Debt / equity", "debt_to_equity")]
+                   ("Maximum drawdown", "max_drawdown"), ("Debt / equity", "debt_to_equity"),
+                   ("Free cash flow", "free_cash_flow"), ("FCF margin", "fcf_margin"), ("ROIC", "roic")]
     cols = st.columns(4)
     for i, (label, key) in enumerate(metric_keys):
         value = q.metrics.get(key)
-        shown = "N/A" if value is None else (f"{value:.2%}" if key in {"revenue_growth", "return_1y", "volatility", "max_drawdown"} else f"{value:,.2f}")
+        shown = "N/A" if value is None else (f"{value:.2%}" if key in {"revenue_growth", "return_1y", "volatility", "max_drawdown", "fcf_margin", "roic"} else f"{value:,.2f}")
         cols[i % 4].metric(label, shown)
     st.markdown(f"**Quant score:** {q.overall_score if q.overall_score is not None else 'N/A'} / 100")
     if q.scorecard:

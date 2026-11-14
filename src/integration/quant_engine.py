@@ -120,6 +120,68 @@ def _clean_history(history) -> list[tuple[str, float]]:
 
     return [(text, price) for _, text, price in rows]
 
+def _stmt_ttm(df, labels, quarters: int = 4, flow: bool = True):
+    """Doc bao cao tai chinh yfinance (hang = ten muc, cot = ky, moi nhat truoc).
+
+    flow=True : cong ``quarters`` quy gan nhat (TTM) - dung cho thu nhap va dong tien.
+    flow=False: lay quy moi nhat - dung cho so du (no, von chu, tien mat).
+    Thieu du lieu / thieu quy / gia tri loi -> None (khong bia so).
+    """
+    try:
+        if df is None or df.empty:
+            return None
+        for label in labels:
+            if label not in df.index:
+                continue
+            series = df.loc[label].dropna().sort_index(ascending=False)
+            take = quarters if flow else 1
+            if len(series) < take:
+                continue
+            vals = [_number(v) for v in series.iloc[:take]]
+            if any(v is None for v in vals):
+                continue
+            return sum(vals) if flow else vals[0]
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def extended_metrics(raw: dict) -> dict:
+    """FCF, FCF margin va ROIC tinh tu bao cao tai chinh. Thieu du lieu -> None.
+
+    FCF        = Operating cash flow - |Capex|                (TTM)
+    FCF margin = FCF / Revenue                                 (TTM)
+    ROIC       = EBIT x (1 - thue suat) / (No vay + Von chu - Tien mat)
+                 thue suat = Tax provision / Pretax income (TTM), chi nhan khi 0..50%.
+    """
+    def g(key):
+        return _number(raw.get(key))
+
+    ocf, capex = g("operating_cashflow_ttm"), g("capex_ttm")
+    if ocf is not None and capex is not None:
+        fcf, fcf_source = ocf - abs(capex), "calc: OCF - |Capex|"
+    else:
+        fcf, fcf_source = _number(raw.get("freeCashflow")), "yahoo freeCashflow"
+
+    revenue = g("revenue_ttm") or _number(raw.get("totalRevenue"))
+    fcf_margin = fcf / revenue if fcf is not None and revenue and revenue > 0 else None
+
+    roic = None
+    ebit, pretax, tax = g("ebit_ttm"), g("pretax_income_ttm"), g("tax_provision_ttm")
+    debt, equity, cash = g("total_debt"), g("total_equity"), g("cash")
+    if None not in (ebit, pretax, tax, debt, equity, cash) and pretax > 0:
+        tax_rate = tax / pretax
+        invested = debt + equity - cash
+        if 0 <= tax_rate <= 0.5 and invested > 0:
+            roic = ebit * (1 - tax_rate) / invested
+
+    return {
+        "free_cash_flow_calc": fcf,
+        "fcf_margin": fcf_margin,
+        "roic": roic,
+        "fcf_source": fcf_source,
+    }
+
 
 # ------------------------------------------------------------------
 # 2. CHAM DIEM
@@ -241,6 +303,39 @@ def fetch_market_data(
 
     except Exception as exc:
         log.info("get_info retrieval failed: %s", str(exc)[:80])
+
+    # 2b) Bao cao tai chinh theo quy -> TTM cho FCF, FCF margin va ROIC
+    t0 = time.perf_counter()
+    try:
+        qi = stock.quarterly_income_stmt
+        qb = stock.quarterly_balance_sheet
+        qc = stock.quarterly_cashflow
+        statements = {
+            "ebit_ttm": _stmt_ttm(qi, ["EBIT", "Operating Income"]),
+            "pretax_income_ttm": _stmt_ttm(qi, ["Pretax Income"]),
+            "tax_provision_ttm": _stmt_ttm(qi, ["Tax Provision"]),
+            "revenue_ttm": _stmt_ttm(qi, ["Total Revenue", "Operating Revenue"]),
+            "operating_cashflow_ttm": _stmt_ttm(
+                qc, ["Operating Cash Flow", "Cash Flow From Continuing Operating Activities"]),
+            "capex_ttm": _stmt_ttm(qc, ["Capital Expenditure"]),
+            "total_debt": _stmt_ttm(qb, ["Total Debt"], flow=False),
+            "total_equity": _stmt_ttm(qb, ["Stockholders Equity", "Common Stock Equity"], flow=False),
+            "cash": _stmt_ttm(
+                qb, ["Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents"],
+                flow=False),
+        }
+        raw.update({k: v for k, v in statements.items() if v is not None})
+    except Exception as exc:
+        log.info("financial statements unavailable: %s", str(exc)[:80])
+        statements = {}
+
+    _emit(
+        on_step,
+        "statements",
+        f"Financial statements: {sum(1 for v in statements.values() if v is not None)}/9 TTM fields available",
+        {"seconds": round(time.perf_counter() - t0, 2),
+         "fields": sorted(k for k, v in statements.items() if v is not None)},
+    )
 
     fundamentals = sum(
         1 for k in ("trailingPE", "grossMargins", "operatingMargins", "returnOnEquity",
@@ -499,6 +594,14 @@ def calculate_metrics(
         "price_vs_sma200": stats["price_vs_sma200"],
     }
 
+    # FCF (OCF - Capex), FCF margin va ROIC tu bao cao tai chinh. Chi them chi so va tin hieu;
+    # KHONG doi cong thuc cham diem nen cac diem cu van so sanh duoc.
+    ext = extended_metrics(raw)
+    metrics["fcf_margin"] = ext["fcf_margin"]
+    metrics["roic"] = ext["roic"]
+    if ext["free_cash_flow_calc"] is not None:
+        metrics["free_cash_flow"] = ext["free_cash_flow_calc"]
+
     t = THRESHOLDS
 
     # Valuation: uu tien trailing P/E, neu thieu thi dung forward P/E.
@@ -671,6 +774,23 @@ def build_signals(metrics: dict) -> list[str]:
     if fcf is not None and fcf < 0:
         signals.append("Free cash flow is negative.")
 
+    roic = metrics.get("roic")
+
+    if roic is not None and roic >= 0.10:
+        signals.append(
+            f"ROIC {pct(roic)} >= 10%: returns on invested capital exceed a common cost-of-capital rule of thumb."
+        )
+
+    fcf_margin = metrics.get("fcf_margin")
+
+    if fcf_margin is not None:
+        if fcf_margin >= 0.10:
+            signals.append(
+                f"FCF margin {pct(fcf_margin)} >= 10%: earnings convert well into free cash."
+            )
+        elif fcf_margin < 0:
+            signals.append(f"FCF margin {pct(fcf_margin)} is negative.")
+
     drawdown = metrics.get("max_drawdown")
 
     if drawdown is not None and drawdown > 0.35:
@@ -766,6 +886,8 @@ def format_for_llm(q: QuantResult) -> tuple[str, str]:
         f"ROE: {pct(metrics.get('return_on_equity'))}",
         f"Debt/Equity (x): {metrics.get('debt_to_equity')}",
         f"Free cash flow: {compact_number(metrics.get('free_cash_flow'))}",
+        f"FCF margin: {pct(metrics.get('fcf_margin'))}",
+        f"ROIC: {pct(metrics.get('roic'))}",
         f"1Y return: {pct(metrics.get('return_1y'))}",
         f"Annualized volatility: {pct(metrics.get('volatility'))}",
         f"Max drawdown 1Y: {pct(metrics.get('max_drawdown'))}",
